@@ -1,0 +1,1 @@
+dotnet ef migrations add NewStuff1 --project ../WhatsappRAG.Infrastructure --startup-project .

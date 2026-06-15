@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: whatsapprag-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: whatsapprag
+    ports:
+      - "5433:5432"
+    volumes:
+      - whatsapprag-pgdata:/var/lib/postgresql/data
+
+  adminer:
+    image: adminer
+    container_name: whatsapprag-adminer
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    depends_on:
+      - postgres
+
+volumes:
+  whatsapprag-pgdata:

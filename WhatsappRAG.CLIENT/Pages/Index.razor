@@ -1,0 +1,70 @@
+@page "/"
+@page "/send"
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Send WhatsApp Message</PageTitle>
+
+<h1>Send WhatsApp Message</h1>
+
+<div style="max-width:480px;">
+    <label class="form-label mt-2">Message type</label>
+    <select class="form-select" @bind="Mode">
+        <option value="send">Text</option>
+        <option value="send-template">Template</option>
+    </select>
+
+    <label class="form-label mt-2">To (e.g. 16505551234)</label>
+    <input class="form-control" @bind="To" placeholder="16505551234" />
+
+    @if (Mode == "send")
+    {
+        <label class="form-label mt-2">Message text</label>
+        <textarea class="form-control" rows="3" @bind="Text"></textarea>
+    }
+    else
+    {
+        <label class="form-label mt-2">Template</label>
+        <select class="form-select" @bind="TemplateName">
+            <option value="hello_world">hello_world</option>
+        </select>
+
+        <label class="form-label mt-2">Language code</label>
+        <input class="form-control" @bind="LanguageCode" />
+    }
+
+    <button class="btn btn-primary mt-3" @onclick="SendAsync">Send</button>
+
+    <pre class="mt-3 p-3 bg-light border" style="white-space:pre-wrap;">@Result</pre>
+</div>
+
+@code {
+    private string Mode { get; set; } = "send";
+    private string To { get; set; } = string.Empty;
+    private string Text { get; set; } = string.Empty;
+    private string TemplateName { get; set; } = "hello_world";
+    private string LanguageCode { get; set; } = "en_US";
+    private string Result { get; set; } = string.Empty;
+
+    private async Task SendAsync()
+    {
+        Result = "Sending...";
+
+        var client = HttpClientFactory.CreateClient("Api");
+
+        object body = Mode == "send"
+            ? new { to = To, text = Text }
+            : new { to = To, templateName = TemplateName, languageCode = LanguageCode };
+
+        try
+        {
+            var response = await client.PostAsJsonAsync($"messages/{Mode}", body);
+            var text = await response.Content.ReadAsStringAsync();
+            Result = $"Status: {(int)response.StatusCode}\n{text}";
+        }
+        catch (Exception ex)
+        {
+            Result = $"Error: {ex.Message}";
+        }
+    }
+}

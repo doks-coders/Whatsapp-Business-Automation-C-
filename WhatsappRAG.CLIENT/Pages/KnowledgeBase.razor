@@ -1,0 +1,255 @@
+@page "/knowledge-base"
+@using System.Net.Http.Json
+@using WhatsappRAG.Shared.Dtos
+@inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Knowledge Base</PageTitle>
+
+<h1>Knowledge Base</h1>
+
+<div class="row">
+    <div class="col-md-12">
+        <h4>Search knowledge base</h4>
+        <div class="input-group">
+            <input class="form-control" placeholder="Enter a question or phrase..." @bind="SearchQuery" @bind:event="oninput" @onkeyup="SearchOnEnterAsync" />
+            <button class="btn btn-primary" @onclick="SearchAsync" disabled="@IsSearching">
+                @(IsSearching ? "Searching..." : "Search")
+            </button>
+        </div>
+
+        @if (SearchResults is not null)
+        {
+            @if (SearchResults.Count == 0)
+            {
+                <p class="mt-2">No results.</p>
+            }
+            else
+            {
+                <ul class="list-group mt-2">
+                    @foreach (var result in SearchResults)
+                    {
+                        <li class="list-group-item">
+                            <div class="d-flex justify-content-between">
+                                <strong>@result.DocumentTitle</strong>
+                                <span class="text-muted">distance: @result.Distance.ToString("F4")</span>
+                            </div>
+                            <div style="white-space:pre-wrap;">@result.ChunkText</div>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-5">
+        <h4>Add text document</h4>
+        <label class="form-label mt-2">Title</label>
+        <input class="form-control" @bind="Title" />
+
+        <label class="form-label mt-2">Content</label>
+        <textarea class="form-control" rows="8" @bind="Content"></textarea>
+
+        <button class="btn btn-primary mt-3" @onclick="AddDocumentAsync" disabled="@IsSaving">
+            @(IsSaving ? "Indexing..." : "Add to knowledge base")
+        </button>
+
+        @if (!string.IsNullOrEmpty(StatusMessage))
+        {
+            <div class="alert alert-info mt-3">@StatusMessage</div>
+        }
+    </div>
+
+    <div class="col-md-7">
+        <h4>Documents</h4>
+
+        @if (Documents is null)
+        {
+            <p>Loading...</p>
+        }
+        else if (Documents.Count == 0)
+        {
+            <p>No documents yet.</p>
+        }
+        else
+        {
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Chunks</th>
+                        <th>Updated</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var doc in Documents)
+                    {
+                        <tr>
+                            <td>@doc.Title</td>
+                            <td>@doc.DocumentType</td>
+                            <td>@doc.Status</td>
+                            <td>@doc.ChunkCount</td>
+                            <td>@doc.UpdatedAt.ToLocalTime().ToString("g")</td>
+                            <td>
+                                <button class="btn btn-sm btn-secondary" @onclick="() => ToggleDetailAsync(doc.Id)">
+                                    @(SelectedDocumentId == doc.Id ? "Hide" : "View")
+                                </button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteDocumentAsync(doc.Id)">
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                        @if (SelectedDocumentId == doc.Id && SelectedDocument is not null)
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="p-2 bg-light border">
+                                        <strong>Chunks (@SelectedDocument.Chunks.Count)</strong>
+                                        <ul>
+                                            @foreach (var chunk in SelectedDocument.Chunks)
+                                            {
+                                                <li>
+                                                    <strong>#@chunk.ChunkOrder</strong>
+                                                    (@(chunk.HasEmbedding ? $"embedded: {chunk.EmbeddingModel}" : "no embedding"))
+                                                    <div style="white-space:pre-wrap;">@chunk.ChunkText</div>
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@code {
+    private string Title { get; set; } = string.Empty;
+    private string Content { get; set; } = string.Empty;
+    private string StatusMessage { get; set; } = string.Empty;
+    private bool IsSaving { get; set; }
+
+    private string SearchQuery { get; set; } = string.Empty;
+    private bool IsSearching { get; set; }
+    private List<SearchResultDto>? SearchResults { get; set; }
+
+    private IReadOnlyList<DocumentSummaryDto>? Documents { get; set; }
+    private int? SelectedDocumentId { get; set; }
+    private DocumentDetailDto? SelectedDocument { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDocumentsAsync();
+    }
+
+    private async Task LoadDocumentsAsync()
+    {
+        var client = HttpClientFactory.CreateClient("Api");
+        Documents = await client.GetFromJsonAsync<List<DocumentSummaryDto>>("knowledge-base/documents");
+    }
+
+    private async Task SearchOnEnterAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            return;
+        }
+
+        IsSearching = true;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("knowledge-base/search", new SearchRequest(SearchQuery, 5));
+
+            if (response.IsSuccessStatusCode)
+            {
+                SearchResults = await response.Content.ReadFromJsonAsync<List<SearchResultDto>>();
+            }
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+    }
+
+    private async Task AddDocumentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Content))
+        {
+            StatusMessage = "Title and content are required.";
+            return;
+        }
+
+        IsSaving = true;
+        StatusMessage = string.Empty;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("knowledge-base/documents/text", new AddTextDocumentRequest(Title, Content));
+
+            if (response.IsSuccessStatusCode)
+            {
+                StatusMessage = "Document added and indexed.";
+                Title = string.Empty;
+                Content = string.Empty;
+                await LoadDocumentsAsync();
+            }
+            else
+            {
+                StatusMessage = $"Error: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+            }
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private async Task ToggleDetailAsync(int id)
+    {
+        if (SelectedDocumentId == id)
+        {
+            SelectedDocumentId = null;
+            SelectedDocument = null;
+            return;
+        }
+
+        var client = HttpClientFactory.CreateClient("Api");
+        SelectedDocument = await client.GetFromJsonAsync<DocumentDetailDto>($"knowledge-base/documents/{id}");
+        SelectedDocumentId = id;
+    }
+
+    private async Task DeleteDocumentAsync(int id)
+    {
+        var client = HttpClientFactory.CreateClient("Api");
+        var response = await client.DeleteAsync($"knowledge-base/documents/{id}");
+
+        if (response.IsSuccessStatusCode)
+        {
+            if (SelectedDocumentId == id)
+            {
+                SelectedDocumentId = null;
+                SelectedDocument = null;
+            }
+
+            await LoadDocumentsAsync();
+        }
+    }
+}

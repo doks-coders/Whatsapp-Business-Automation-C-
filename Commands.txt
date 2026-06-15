@@ -1,0 +1,13 @@
+ngrok http http://localhost:5072
+
+http://localhost:8090/?pgsql=postgres&username=postgres&db=whatsapprag&ns=public
+
+
+If some ports are excluded
+net stop winnat
+net start winnat
+
+dotnet ef migrations add InitialCreate --project ../WhatsappRAG.Infrastructure
+
+dotnet ef database drop --project ../WhatsappRAG.Infrastructure
+

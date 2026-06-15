@@ -1,0 +1,419 @@
+@page "/wallet"
+@using System.Net.Http.Json
+@using WhatsappRAG.Shared.Dtos
+@inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Wallet</PageTitle>
+
+<h1>Wallet</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-3">
+            <div class="card-header">Create user</div>
+            <div class="card-body">
+                <label class="form-label">Name</label>
+                <input class="form-control mb-2" @bind="NewUserName" />
+
+                <label class="form-label">Phone number</label>
+                <input class="form-control mb-2" @bind="NewUserPhone" />
+
+                <label class="form-label">Security question (optional)</label>
+                <input class="form-control mb-2" @bind="NewUserSecurityQuestion" />
+
+                <label class="form-label">Security answer (optional)</label>
+                <input class="form-control mb-2" @bind="NewUserSecurityAnswer" />
+
+                <button class="btn btn-primary" @onclick="CreateUserAsync" disabled="@IsCreatingUser">
+                    @(IsCreatingUser ? "Creating..." : "Create user")
+                </button>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">My account</div>
+            <div class="card-body">
+                <label class="form-label">Select account</label>
+                <select class="form-select mb-2" @bind="SelectedAccountNumber" @bind:after="OnAccountSelectedAsync">
+                    <option value="">-- select --</option>
+                    @foreach (var user in Users)
+                    {
+                        <option value="@user.AccountNumber">@user.Name (@user.AccountNumber)</option>
+                    }
+                </select>
+
+                @if (Balance is not null)
+                {
+                    <p><strong>Balance:</strong> @Balance.Balance.ToString("N2")</p>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">Fund wallet (credit)</div>
+            <div class="card-body">
+                <label class="form-label">Amount</label>
+                <input class="form-control mb-2" type="number" @bind="CreditAmount" />
+
+                <label class="form-label">Description (optional)</label>
+                <input class="form-control mb-2" @bind="CreditDescription" />
+
+                <button class="btn btn-success" @onclick="CreditAsync" disabled="@(IsCrediting || string.IsNullOrEmpty(SelectedAccountNumber))">
+                    @(IsCrediting ? "Funding..." : "Fund wallet")
+                </button>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">Send money</div>
+            <div class="card-body">
+                <label class="form-label">Search contact (name or account number)</label>
+                <div class="input-group mb-2">
+                    <input class="form-control" @bind="ContactQuery" @bind:event="oninput" />
+                    <button class="btn btn-outline-secondary" @onclick="SearchContactsAsync">Search</button>
+                </div>
+
+                @if (Contacts.Count > 0)
+                {
+                    <select class="form-select mb-2" @bind="ToAccountNumber">
+                        <option value="">-- select contact --</option>
+                        @foreach (var contact in Contacts)
+                        {
+                            <option value="@contact.AccountNumber">@contact.Name (@contact.AccountNumber)</option>
+                        }
+                    </select>
+                }
+
+                <label class="form-label">Amount</label>
+                <input class="form-control mb-2" type="number" @bind="TransferAmount" />
+
+                <label class="form-label">Description (optional)</label>
+                <input class="form-control mb-2" @bind="TransferDescription" />
+
+                <button class="btn btn-primary" @onclick="TransferAsync" disabled="@(IsTransferring || string.IsNullOrEmpty(SelectedAccountNumber) || string.IsNullOrEmpty(ToAccountNumber))">
+                    @(IsTransferring ? "Sending..." : "Send")
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="alert alert-danger">@ErrorMessage</div>
+        }
+        @if (!string.IsNullOrEmpty(StatusMessage))
+        {
+            <div class="alert alert-success">@StatusMessage</div>
+        }
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Transaction history</div>
+            <div class="card-body">
+                @if (Transactions.Count == 0)
+                {
+                    <p>No transactions yet.</p>
+                }
+                else
+                {
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Amount</th>
+                                <th>Balance after</th>
+                                <th>Counterparty</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in Transactions)
+                            {
+                                <tr>
+                                    <td>@entry.CreatedAt.ToLocalTime().ToString("g")</td>
+                                    <td>@entry.Type</td>
+                                    <td>@entry.Amount.ToString("N2")</td>
+                                    <td>@entry.BalanceAfter.ToString("N2")</td>
+                                    <td>@entry.CounterpartyAccountNumber</td>
+                                    <td>@entry.Description</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<UserAccountDto> Users { get; set; } = new();
+    private List<ContactDto> Contacts { get; set; } = new();
+    private List<LedgerEntryDto> Transactions { get; set; } = new();
+    private WalletBalanceDto? Balance { get; set; }
+
+    private string SelectedAccountNumber { get; set; } = string.Empty;
+
+    private string NewUserName { get; set; } = string.Empty;
+    private string NewUserPhone { get; set; } = string.Empty;
+    private string NewUserSecurityQuestion { get; set; } = string.Empty;
+    private string NewUserSecurityAnswer { get; set; } = string.Empty;
+    private bool IsCreatingUser { get; set; }
+
+    private decimal CreditAmount { get; set; }
+    private string CreditDescription { get; set; } = string.Empty;
+    private bool IsCrediting { get; set; }
+
+    private string ContactQuery { get; set; } = string.Empty;
+    private string ToAccountNumber { get; set; } = string.Empty;
+    private decimal TransferAmount { get; set; }
+    private string TransferDescription { get; set; } = string.Empty;
+    private bool IsTransferring { get; set; }
+
+    private string ErrorMessage { get; set; } = string.Empty;
+    private string StatusMessage { get; set; } = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var users = await client.GetFromJsonAsync<List<UserAccountDto>>("wallet/users");
+            Users = users ?? new();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error loading users: {ex.Message}";
+        }
+    }
+
+    private async Task CreateUserAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewUserName) || string.IsNullOrWhiteSpace(NewUserPhone))
+        {
+            return;
+        }
+
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+        IsCreatingUser = true;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("wallet/users", new CreateUserRequest(
+                NewUserName, NewUserPhone,
+                string.IsNullOrWhiteSpace(NewUserSecurityQuestion) ? null : NewUserSecurityQuestion,
+                string.IsNullOrWhiteSpace(NewUserSecurityAnswer) ? null : NewUserSecurityAnswer));
+
+            if (response.IsSuccessStatusCode)
+            {
+                var user = await response.Content.ReadFromJsonAsync<UserAccountDto>();
+                StatusMessage = $"Created account {user?.AccountNumber} for {user?.Name}";
+                NewUserName = string.Empty;
+                NewUserPhone = string.Empty;
+                NewUserSecurityQuestion = string.Empty;
+                NewUserSecurityAnswer = string.Empty;
+                await LoadUsersAsync();
+            }
+            else
+            {
+                ErrorMessage = $"Error: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsCreatingUser = false;
+        }
+    }
+
+    private async Task OnAccountSelectedAsync()
+    {
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+
+        if (string.IsNullOrEmpty(SelectedAccountNumber))
+        {
+            Balance = null;
+            Transactions = new();
+            return;
+        }
+
+        await LoadBalanceAsync();
+        await LoadTransactionsAsync();
+    }
+
+    private async Task LoadBalanceAsync()
+    {
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.GetAsync($"wallet/{SelectedAccountNumber}/balance");
+
+            if (response.IsSuccessStatusCode)
+            {
+                Balance = await response.Content.ReadFromJsonAsync<WalletBalanceDto>();
+            }
+            else
+            {
+                ErrorMessage = $"Error: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task LoadTransactionsAsync()
+    {
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.GetAsync($"wallet/{SelectedAccountNumber}/transactions");
+
+            if (response.IsSuccessStatusCode)
+            {
+                var transactions = await response.Content.ReadFromJsonAsync<List<LedgerEntryDto>>();
+                Transactions = transactions ?? new();
+            }
+            else
+            {
+                ErrorMessage = $"Error: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task SearchContactsAsync()
+    {
+        ErrorMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(ContactQuery))
+        {
+            Contacts = new();
+            return;
+        }
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.GetAsync($"wallet/contacts/search?query={Uri.EscapeDataString(ContactQuery)}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                var contacts = await response.Content.ReadFromJsonAsync<List<ContactDto>>();
+                Contacts = (contacts ?? new())
+                    .Where(c => c.AccountNumber != SelectedAccountNumber)
+                    .ToList();
+            }
+            else
+            {
+                ErrorMessage = $"Error: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task CreditAsync()
+    {
+        if (string.IsNullOrEmpty(SelectedAccountNumber) || CreditAmount <= 0)
+        {
+            return;
+        }
+
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+        IsCrediting = true;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("wallet/credit", new CreditRequest(
+                SelectedAccountNumber, CreditAmount,
+                string.IsNullOrWhiteSpace(CreditDescription) ? null : CreditDescription));
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<WalletOperationResultDto>();
+                StatusMessage = $"Wallet funded. New balance: {result?.Balance:N2}";
+                CreditAmount = 0;
+                CreditDescription = string.Empty;
+                await LoadBalanceAsync();
+                await LoadTransactionsAsync();
+            }
+            else
+            {
+                var result = await response.Content.ReadFromJsonAsync<WalletOperationResultDto>();
+                ErrorMessage = result?.Error ?? $"Error: {(int)response.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsCrediting = false;
+        }
+    }
+
+    private async Task TransferAsync()
+    {
+        if (string.IsNullOrEmpty(SelectedAccountNumber) || string.IsNullOrEmpty(ToAccountNumber) || TransferAmount <= 0)
+        {
+            return;
+        }
+
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+        IsTransferring = true;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("wallet/transfer", new TransferRequest(
+                SelectedAccountNumber, ToAccountNumber, TransferAmount,
+                string.IsNullOrWhiteSpace(TransferDescription) ? null : TransferDescription));
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<TransferResultDto>();
+                StatusMessage = $"Transfer complete. New balance: {result?.FromBalance:N2}";
+                TransferAmount = 0;
+                TransferDescription = string.Empty;
+                await LoadBalanceAsync();
+                await LoadTransactionsAsync();
+            }
+            else
+            {
+                var result = await response.Content.ReadFromJsonAsync<TransferResultDto>();
+                ErrorMessage = result?.Error ?? $"Error: {(int)response.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsTransferring = false;
+        }
+    }
+}

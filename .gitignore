@@ -1,0 +1,132 @@
+# -----------------------------
+# OS / editor
+# -----------------------------
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# -----------------------------
+# Visual Studio / Rider / VS Code
+# -----------------------------
+.vs/
+.idea/
+.vscode/
+
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# Your solution/user-specific files
+*.csproj.user
+*.vcxproj.user
+*.dbmdl
+
+# -----------------------------
+# .NET build output
+# -----------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+Any CPU/
+
+# Generated test / coverage / logs
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage-report/
+BenchmarkDotNet.Artifacts/
+*.log
+
+# -----------------------------
+# NuGet
+# -----------------------------
+packages/
+*.nupkg
+*.snupkg
+.nuget/
+!**/packages/build/
+
+# -----------------------------
+# ASP.NET / Blazor / static assets generated at build
+# -----------------------------
+wwwroot/dist/
+wwwroot/lib/
+**/scopedcss/
+**/staticwebassets/
+**/*.staticwebassets.endpoints.json
+**/*.staticwebassets.runtime.json
+
+# -----------------------------
+# Entity Framework / tooling temp
+# -----------------------------
+*.cache
+*.pidb
+*.svclog
+
+# -----------------------------
+# Local app settings / secrets
+# Keep appsettings.json tracked if it contains safe defaults.
+# Ignore local-only environment files with secrets.
+# -----------------------------
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/secrets.json
+
+# Optional: ignore launchSettings only if you store secrets there locally.
+# By default, many teams keep this tracked.
+# **/Properties/launchSettings.json
+
+# -----------------------------
+# Docker / compose overrides / local env
+# -----------------------------
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+# -----------------------------
+# Local model / embeddings artifacts
+# Ignore only if you do NOT want committed model files.
+# These currently appear under bin, so bin/ already covers them.
+# Uncomment if you later move them into source folders.
+# -----------------------------
+# **/LocalEmbeddingsModel/
+# **/*.onnx
+# **/vocab.txt
+
+# -----------------------------
+# Temporary files / notes
+# -----------------------------
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# Optional personal notes
+# Uncomment if these are just your local scratch files
+# Commands.txt
+# What we did.txt
+
+# -----------------------------
+# Node (only if added later)
+# -----------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# -----------------------------
+# Keep vendored pgvector source tracked
+# -----------------------------
+!Pgvector/
+!Pgvector/pgvector/

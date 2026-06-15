@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="WhatsappRAG.API/WhatsappRAG.API.csproj" />
+  <Project Path="WhatsappRAG.CLIENT/WhatsappRAG.CLIENT.csproj" />
+  <Project Path="WhatsappRAG.Domain/WhatsappRAG.Domain.csproj" />
+  <Project Path="WhatsappRAG.Infrastructure/WhatsappRAG.Infrastructure.csproj" />
+  <Project Path="WhatsappRAG.Shared/WhatsappRAG.Shared.csproj" />
+</Solution>

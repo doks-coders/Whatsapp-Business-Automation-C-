@@ -1,0 +1,35 @@
+Here's a summary of everything we set up:
+
+**1. Webhook receiver**
+- Added `Microsoft.EntityFrameworkCore.Sqlite` package
+- Created `WebhookResponseEntity` (Id, Payload, ReceivedAt) and `AppDbContext` with a `Responses` table
+- Created `WebhookController` with:
+  - `GET /webhook` — verification handshake (checks `hub.verify_token`, returns `hub.challenge`)
+  - `POST /webhook` — receives Meta payloads, optionally verifies `X-Hub-Signature-256`, stores raw JSON + UTC timestamp in SQLite
+  - `GET /webhook/responses` — HTML table view of stored payloads
+- Configured `WhatsAppSettings` (VerifyToken, AppSecret, AccessToken, PhoneNumberId, BusinessAccountId) bound from `appsettings.Development.json`
+- Wired up `AppDbContext` + `EnsureCreated()` in `Program.cs`
+
+**2. Local testing setup**
+- Tried VS Dev Tunnels first — hit a 401 from tunnel access settings
+- Switched to **ngrok** (installed via Windows Store, since Defender quarantined the direct download)
+- Exposed local app via `ngrok http <port>`, used the ngrok URL as the Callback URL in Meta App Dashboard, verified with matching `VerifyToken`
+- Subscribed to the `messages` field
+
+**3. Sending messages**
+- Added `WhatsAppApiClient` service (typed `HttpClient`, Bearer auth, base URL `https://graph.facebook.com/v25.0/`)
+- Added `MessagesController` with:
+  - `POST /messages/send` — free-form text (requires 24h window)
+  - `POST /messages/send-template` — template messages (e.g. `hello_world`, works anytime)
+- Registered `AddHttpClient<WhatsAppApiClient>()` in `Program.cs`
+
+**4. Simple test UI**
+- Added `wwwroot/index.html` — a form to pick Text/Template mode, enter recipient number, and send via fetch to the above endpoints
+- Enabled `UseDefaultFiles()` + `UseStaticFiles()`
+
+**5. Resolved API errors**
+- **131030** (recipient not allowed) → added the test recipient number to the allowed list in App Dashboard
+- **131005** (access denied) → the original token lacked `whatsapp_business_messaging`; generated a new token via Graph API Explorer
+- **100/subcode 33** (object not found) → that token was scoped to "Everything" instead of the specific app; regenerated scoped to the correct app — fixed it
+
+Everything is now working end-to-end: webhooks land in SQLite, viewable at `/webhook/responses`, and outbound messages send successfully via the UI at `/`.
